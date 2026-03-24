@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Modern Calculator</title>
+</head>
+<script>
+    class Calculator {
+    constructor() {
+        this.previousOperandElement = document.getElementById('previous-operand');
+        this.currentOperandElement = document.getElementById('current-operand');
+        this.themeToggle = document.querySelector('.theme-toggle');
+        this.buttons = document.querySelectorAll('.btn');
+        
+        this.currentOperand = '0';
+        this.previousOperand = '';
+        this.operation = undefined;
+        this.shouldResetScreen = false;
+        
+        this.initializeEventListeners();
+        this.initializeTheme();
+        this.updateDisplay();
+    }
+    
+    initializeEventListeners() {
+        // Number buttons
+        document.querySelectorAll('[data-number]').forEach(button => {
+            button.addEventListener('click', () => {
+                this.appendNumber(button.dataset.number);
+                this.addPressAnimation(button);
+            });
+        });
+        
+        // Operator buttons
+        document.querySelectorAll('[data-action]').forEach(button => {
+            const action = button.dataset.action;
+            button.addEventListener('click', () => {
+                switch(action) {
+                    case 'add':
+                        this.chooseOperation('+');
+                        break;
+                    case 'subtract':
+                        this.chooseOperation('-');
+                        break;
+                    case 'multiply':
+                        this.chooseOperation('×');
+                        break;
+                    case 'divide':
+                        this.chooseOperation('÷');
+                        break;
+                    case 'percentage':
+                        this.calculatePercentage();
+                        break;
+                    case 'clear':
+                        this.clear();
+                        break;
+                    case 'delete':
+                        this.delete();
+                        break;
+                    case 'equals':
+                        this.compute();
+                        break;
+                }
+                this.addPressAnimation(button);
+            });
+        });
+        
+        // Keyboard support
+        document.addEventListener('keydown', (e) => {
+            this.handleKeyboard(e);
+        });
+        
+        // Theme toggle
+        this.themeToggle.addEventListener('click', () => {
+            this.toggleTheme();
+        });
+    }
+    
+    initializeTheme() {
+        // Check for saved theme preference
+        const savedTheme = localStorage.getItem('calculatorTheme');
+        if (savedTheme) {
+            document.documentElement.setAttribute('data-theme', savedTheme);
+            this.updateThemeIcon(savedTheme === 'dark');
+        }
+    }
+    
+    toggleTheme() {
+        const currentTheme = document.documentElement.getAttribute('data-theme');
+        const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+        
+        document.documentElement.setAttribute('data-theme', newTheme);
+        localStorage.setItem('calculatorTheme', newTheme);
+        this.updateThemeIcon(newTheme === 'dark');
+    }
+    
+    updateThemeIcon(isDark) {
+        const icon = this.themeToggle.querySelector('i');
+        if (isDark) {
+            icon.classList.remove('fa-moon');
+            icon.classList.add('fa-sun');
+        } else {
+            icon.classList.remove('fa-sun');
+            icon.classList.add('fa-moon');
+        }
+    }
+    
+    addPressAnimation(button) {
+        button.classList.add('btn-press');
+        setTimeout(() => {
+            button.classList.remove('btn-press');
+        }, 200);
+    }
+    
+    appendNumber(number) {
+        if (this.shouldResetScreen) {
+            this.currentOperand = '';
+            this.shouldResetScreen = false;
+        }
+        
+        if (number === '.' && this.currentOperand.includes('.')) return;
+        if (number === '00' && this.currentOperand === '0') {
+            this.currentOperand = '0';
+            return;
+        }
+        if (this.currentOperand === '0' && number !== '.') {
+            this.currentOperand = number;
+        } else {
+            this.currentOperand += number;
+        }
+        
+        this.updateDisplay();
+    }
+    
+    chooseOperation(operation) {
+        if (this.currentOperand === '') return;
+        if (this.previousOperand !== '') {
+            this.compute();
+        }
+        
+        this.operation = operation;
+        this.previousOperand = this.currentOperand;
+        this.currentOperand = '';
+        this.updateDisplay();
+    }
+    
+    compute() {
+        let computation;
+        const prev = parseFloat(this.previousOperand);
+        const current = parseFloat(this.currentOperand);
+        
+        if (isNaN(prev) || isNaN(current)) return;
+        
+        try {
+            switch (this.operation) {
+                case '+':
+                    computation = prev + current;
+                    break;
+                case '-':
+                    computation = prev - current;
+                    break;
+                case '×':
+                    computation = prev * current;
+                    break;
+                case '÷':
+                    if (current === 0) {
+                        throw new Error('Cannot divide by zero');
+                    }
+                    computation = prev / current;
+                    break;
+                default:
+                    return;
+            }
+            
+            this.shouldResetScreen = true;
+            this.currentOperand = this.formatNumber(computation);
+            this.operation = undefined;
+            this.previousOperand = '';
+            this.updateDisplay();
+            
+        } catch (error) {
+            this.showError(error.message);
+        }
+    }
+    
+    calculatePercentage() {
+        if (this.currentOperand === '') return;
+        
+        const number = parseFloat(this.currentOperand);
+        this.currentOperand = this.formatNumber(number / 100);
+        this.updateDisplay();
+    }
+    
+    clear() {
+        this.currentOperand = '0';
+        this.previousOperand = '';
+        this.operation = undefined;
+        this.updateDisplay();
+    }
+    
+    delete() {
+        if (this.currentOperand === '0') return;
+        
+        if (this.currentOperand.length === 1) {
+            this.currentOperand = '0';
+        } else {
+            this.currentOperand = this.currentOperand.slice(0, -1);
+        }
+        this.updateDisplay();
+    }
+    
+    formatNumber(number) {
+        // Handle decimal places
+        const maxDecimals = 10;
+        const rounded = Math.round(number * Math.pow(10, maxDecimals)) / Math.pow(10, maxDecimals);
+        
+        // Convert to string and handle large numbers
+        let formatted = rounded.toString();
+        
+        // Add commas for thousands
+        const parts = formatted.split('.');
+        parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+        
+        return parts.join('.');
+    }
+    
+    updateDisplay() {
+        this.currentOperandElement.textContent = this.currentOperand || '0';
+        
+        if (this.operation && this.previousOperand) {
+            this.previousOperandElement.textContent = `${this.previousOperand} ${this.operation}`;
+        } else {
+            this.previousOperandElement.textContent = this.previousOperand || '';
+        }
+    }
+    
+    showError(message) {
+        this.currentOperandElement.textContent = message;
+        this.currentOperandElement.classList.add('error');
+        
+        setTimeout(() => {
+            this.currentOperandElement.classList.remove('error');
+            this.clear();
+        }, 2000);
+    }
+    
+    handleKeyboard(e) {
+        const key = e.key;
+        
+        // Prevent default behavior for calculator keys
+        if (/[\d\/*\-+\.=]|Enter|Backspace|Delete|Escape|%/.test(key)) {
+            e.preventDefault();
+        }
+        
+        // Numbers
+        if (/\d/.test(key)) {
+            this.appendNumber(key);
+            this.highlightButton(`[data-number="${key}"]`);
+        }
+        
+        // Operators
+        switch(key) {
+            case '+':
+                this.chooseOperation('+');
+                this.highlightButton('[data-action="add"]');
+                break;
+            case '-':
+                this.chooseOperation('-');
+                this.highlightButton('[data-action="subtract"]');
+                break;
+            case '*':
+                this.chooseOperation('×');
+                this.highlightButton('[data-action="multiply"]');
+                break;
+            case '/':
+                this.chooseOperation('÷');
+                this.highlightButton('[data-action="divide"]');
+                break;
+            case '%':
+                this.calculatePercentage();
+                this.highlightButton('[data-action="percentage"]');
+                break;
+            case '.':
+                this.appendNumber('.');
+                this.highlightButton('[data-number="."]');
+                break;
+            case 'Enter':
+            case '=':
+                this.compute();
+                this.highlightButton('[data-action="equals"]');
+                break;
+            case 'Backspace':
+                this.delete();
+                this.highlightButton('[data-action="delete"]');
+                break;
+            case 'Delete':
+            case 'Escape':
+                this.clear();
+                this.highlightButton('[data-action="clear"]');
+                break;
+        }
+    }
+    
+    highlightButton(selector) {
+        const button = document.querySelector(selector);
+        if (button) {
+            this.addPressAnimation(button);
+        }
+    }
+}
+
+// Initialize calculator when DOM is loaded
+document.addEventListener('DOMContentLoaded', () => {
+    new Calculator();
+});
+
+// Additional utility functions for advanced features
+const calculatorUtils = {
+    // Scientific notation for very large/small numbers
+    toScientificNotation(number) {
+        if (Math.abs(number) > 1e10 || (Math.abs(number) < 1e-10 && number !== 0)) {
+            return number.toExponential(4);
+        }
+        return number.toString();
+    },
+    
+    // Memory functions (optional)
+    memory: 0,
+    
+    memoryStore(value) {
+        this.memory = value;
+    },
+    
+    memoryRecall() {
+        return this.memory;
+    },
+    
+    memoryAdd(value) {
+        this.memory += value;
+    },
+    
+    memoryClear() {
+        this.memory = 0;
+    }
+};
+
+// Optional: Add keyboard shortcuts hint
+const addKeyboardHint = () => {
+    const hint = document.createElement('div');
+    hint.className = 'keyboard-hint';
+    hint.innerHTML = '⌨️ Keyboard supported';
+    hint.style.cssText = `
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        background: var(--surface);
+        color: var(--text-primary);
+        padding: 8px 16px;
+        border-radius: 20px;
+        font-size: 0.8rem;
+        box-shadow: var(--shadow);
+        opacity: 0.7;
+        transition: opacity 0.3s ease;
+    `;
+    
+    hint.addEventListener('mouseenter', () => {
+        hint.style.opacity = '1';
+    });
+    
+    hint.addEventListener('mouseleave', () => {
+        hint.style.opacity = '0.7';
+    });
+    
+    document.body.appendChild(hint);
+    
+    // Hide hint after 5 seconds
+    setTimeout(() => {
+        hint.style.opacity = '0';
+        setTimeout(() => hint.remove(), 1000);
+    }, 5000);
+};
+
+// Uncomment to show keyboard hint
+// addKeyboardHint();
+</script>
+<style>
+    * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+:root {
+    --primary-color: #6c5ce7;
+    --secondary-color: #a8a5e6;
+    --background: #f8f9fa;
+    --surface: #ffffff;
+    --text-primary: #2d3436;
+    --text-secondary: #636e72;
+    --operator-bg: #dfe6e9;
+    --function-bg: #fab1a0;
+    --number-bg: #ffffff;
+    --equals-bg: #6c5ce7;
+    --equals-text: #ffffff;
+    --border-color: #e1e8ed;
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+    --display-bg: #f1f3f5;
+}
+
+[data-theme="dark"] {
+    --primary-color: #a29bfe;
+    --secondary-color: #6c5ce7;
+    --background: #1e272e;
+    --surface: #2d3436;
+    --text-primary: #ffffff;
+    --text-secondary: #b2bec3;
+    --operator-bg: #485460;
+    --function-bg: #e17055;
+    --number-bg: #2d3436;
+    --equals-bg: #6c5ce7;
+    --equals-text: #ffffff;
+    --border-color: #485460;
+    --display-bg: #1e272e;
+}
+
+body {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.3s ease;
+}
+
+.container {
+    width: 100%;
+    max-width: 400px;
+    padding: 20px;
+}
+
+.calculator {
+    background: var(--surface);
+    border-radius: 30px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    transition: all 0.3s ease;
+}
+
+.calculator-header {
+    padding: 20px 25px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.calculator-header h2 {
+    color: var(--text-primary);
+    font-size: 1.5rem;
+    font-weight: 600;
+}
+
+.theme-toggle {
+    cursor: pointer;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--operator-bg);
+    color: var(--text-primary);
+    transition: all 0.3s ease;
+}
+
+.theme-toggle:hover {
+    background: var(--primary-color);
+    color: white;
+    transform: rotate(180deg);
+}
+
+.display {
+    background: var(--display-bg);
+    padding: 20px 25px;
+    text-align: right;
+    min-height: 120px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    word-wrap: break-word;
+    word-break: break-all;
+}
+
+.previous-operand {
+    color: var(--text-secondary);
+    font-size: 1.2rem;
+    margin-bottom: 5px;
+    min-height: 30px;
+}
+
+.current-operand {
+    color: var(--text-primary);
+    font-size: 2.5rem;
+    font-weight: 600;
+}
+
+.buttons {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1px;
+    background: var(--border-color);
+    padding: 1px;
+}
+
+.btn {
+    border: none;
+    outline: none;
+    padding: 25px 10px;
+    font-size: 1.2rem;
+    font-weight: 500;
+    cursor: pointer;
+    background: var(--number-bg);
+    color: var(--text-primary);
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.btn:hover {
+    background: var(--operator-bg);
+    transform: scale(0.98);
+}
+
+.btn:active {
+    transform: scale(0.95);
+}
+
+.operator {
+    background: var(--operator-bg);
+    color: var(--text-primary);
+    font-weight: 600;
+    font-size: 1.4rem;
+}
+
+.operator:hover {
+    background: var(--primary-color);
+    color: white;
+}
+
+.function {
+    background: var(--function-bg);
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.function:hover {
+    background: #e17055;
+    color: white;
+}
+
+.equals {
+    background: var(--equals-bg);
+    color: var(--equals-text);
+    font-weight: 600;
+    font-size: 1.6rem;
+}
+
+.equals:hover {
+    background: var(--primary-color);
+    filter: brightness(1.1);
+}
+
+.zero {
+    grid-column: span 2;
+}
+
+.calculator-footer {
+    padding: 15px 25px;
+    text-align: center;
+    border-top: 1px solid var(--border-color);
+}
+
+.calculator-footer span {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+}
+
+/* Animation for button press */
+@keyframes press {
+    0% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(0.95);
+    }
+    100% {
+        transform: scale(1);
+    }
+}
+
+.btn-press {
+    animation: press 0.2s ease;
+}
+
+/* Responsive Design */
+@media screen and (max-width: 480px) {
+    .container {
+        padding: 10px;
+    }
+    
+    .btn {
+        padding: 20px 8px;
+        font-size: 1rem;
+    }
+    
+    .current-operand {
+        font-size: 2rem;
+    }
+    
+    .previous-operand {
+        font-size: 1rem;
+    }
+}
+
+@media screen and (max-width: 320px) {
+    .btn {
+        padding: 15px 5px;
+        font-size: 0.9rem;
+    }
+    
+    .calculator-header h2 {
+        font-size: 1.2rem;
+    }
+}
+
+/* Error state */
+.error {
+    color: #e74c3c !important;
+    animation: shake 0.5s ease;
+}
+
+@keyframes shake {
+    0%, 100% {
+        transform: translateX(0);
+    }
+    10%, 30%, 50%, 70%, 90% {
+        transform: translateX(-5px);
+    }
+    20%, 40%, 60%, 80% {
+        transform: translateX(5px);
+    }
+}
+</style>
+<body>
+    <div class="container">
+        <div class="calculator">
+            <div class="calculator-header">
+                <h2>Calculator</h2>
+                <div class="theme-toggle">
+                    <i class="fas fa-moon"></i>
+                </div>
+            </div>
+            
+            <div class="display">
+                <div class="previous-operand" id="previous-operand"></div>
+                <div class="current-operand" id="current-operand">0</div>
+            </div>
+            
+            <div class="buttons">
+                <button class="btn function" data-action="clear">C</button>
+                <button class="btn function" data-action="delete"><i class="fas fa-backspace"></i></button>
+                <button class="btn function" data-action="percentage">%</button>
+                <button class="btn operator" data-action="divide">÷</button>
+                
+                <button class="btn number" data-number="7">7</button>
+                <button class="btn number" data-number="8">8</button>
+                <button class="btn number" data-number="9">9</button>
+                <button class="btn operator" data-action="multiply">×</button>
+                
+                <button class="btn number" data-number="4">4</button>
+                <button class="btn number" data-number="5">5</button>
+                <button class="btn number" data-number="6">6</button>
+                <button class="btn operator" data-action="subtract">-</button>
+                
+                <button class="btn number" data-number="1">1</button>
+                <button class="btn number" data-number="2">2</button>
+                <button class="btn number" data-number="3">3</button>
+                <button class="btn operator" data-action="add">+</button>
+                
+                <button class="btn number zero" data-number="0">0</button>
+                <button class="btn number" data-number="00">00</button>
+                <button class="btn number" data-number=".">.</button>
+                <button class="btn operator equals" data-action="equals">=</button>
+            </div>
+            
+            <div class="calculator-footer">
+                <span>Basic Calculator</span>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
